@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import config
+from ..substrate.pi import PI_THINKING, fold_stream
 from .spec import ChannelSpec
 
 SYSTEM_ARG_MAX = 120_000
@@ -104,7 +105,7 @@ class Proposer:
                     "ANTHROPIC_MODEL": self.spec.model,
                 }
             )
-        else:
+        elif self.spec.kind == "opencode":
             e.update(
                 {
                     "GOOGLE_VERTEX_PROJECT": self.project,
@@ -149,10 +150,13 @@ class Proposer:
             try:
                 if context_dir and Path(context_dir).is_dir():
                     shutil.copytree(context_dir, tmp / "context", dirs_exist_ok=True)
+                runner = {
+                    "claude_cli": self._claude_cli,
+                    "opencode": self._opencode,
+                    "pi": self._pi,
+                }[self.spec.kind]
                 with _SEM if _SEM is not None else contextlib.nullcontext():
-                    text, cost, err = (
-                        self._claude_cli if self.spec.kind == "claude_cli" else self._opencode
-                    )(tmp, mission, system, wall)
+                    text, cost, err = runner(tmp, mission, system, wall)
                 spent_usd += cost
                 if not text.strip():
                     last = err or "empty reply"
@@ -302,6 +306,32 @@ class Proposer:
             return text, cost, ""
         tail = _strip_oc_banner(p.stderr or "").strip()[-300:]
         return "", cost, f"rc={p.returncode}: {err or tail or 'empty reply'}"
+
+    def _pi(self, cwd: Path, mission: str, system: str, wall: int) -> tuple[str, float, str]:
+        """`pi -p --mode json` in the session workspace; the JSONL stream is folded once."""
+        cli = shutil.which("pi") or "pi"
+        cmd = [cli, "-p", "--mode", "json", "--no-session", "--model", self.spec.model]
+        if system:
+            system_file = cwd / "SYSTEM.md"
+            system_file.write_text(system, encoding="utf-8")
+            cmd += ["--system-prompt", str(system_file)]
+        if self.spec.effort in PI_THINKING:
+            cmd += ["--thinking", self.spec.effort]
+        cmd.append(mission)
+        p = subprocess.run(
+            cmd,
+            cwd=cwd,
+            env=self.env(),
+            stdin=subprocess.DEVNULL,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=wall,
+        )
+        text, cost, err = fold_stream(p.stdout or "")
+        if not text.strip() and not err:
+            err = f"rc={p.returncode}: {(p.stderr or '').strip()[-300:] or 'empty reply'}"
+        return text, cost, err
 
     def _harvest(self, tmp: Path, sub: str, label: str, cache_key: str = "") -> Path | None:
         """Copy `tmp/<sub>` somewhere durable before the session directory is removed."""
