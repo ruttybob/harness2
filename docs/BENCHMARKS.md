@@ -67,6 +67,35 @@ judge provider, set `HARNESS2_JUDGE_BASE_URL`, `HARNESS2_JUDGE_API_KEY`, and the
 model ID that endpoint accepts. The reported score uses the upstream rubric
 weights; unscored tasks are reported separately. Results are under `runs/jb/`.
 
+### Pi executor
+
+`--substrate pi` runs the executor on the Pi installed on this machine (`pi` on
+`PATH`) instead of OpenCode. JobBench only: `lab` and `wb` reject it.
+
+```bash
+HARNESS2_SOLVER_MODEL=<provider/model> harness2 --bench jb --substrate pi --k 1 --mode parallel
+harness2-judge --bench jb --substrate pi --k 1 --mode parallel
+harness2-report --bench jb --substrate pi --k 1 --mode parallel
+```
+
+- Setup is the same `harness2-setup jb`. The cell needs the dataset and the judge
+  environment, not the OpenCode checkout or Bun, and `harness2-check --bench jb
+  --substrate pi` asks only for those, for `pi` on `PATH` and for saved Pi
+  credentials (`auth.json` in the agent directory, or `PI_CODING_AGENT_DIR`;
+  existence only).
+- The solver model is `HARNESS2_SOLVER_MODEL` as `provider/model`, the id Pi uses. Pi
+  resolves the provider from its own credentials, copied into a staged agent directory
+  for each rollout; the harness is installed there through `--agent-dir`
+  ([PI_SUBSTRATE.md](PI_SUBSTRATE.md)), so nothing is rendered into the task workspace.
+- The judge is configured as for the OpenCode cell: `HARNESS2_JUDGE_MODEL` with Vertex, or
+  `HARNESS2_JUDGE_BASE_URL` and `HARNESS2_JUDGE_API_KEY` for a separate provider, whose
+  model ID must be one that endpoint serves.
+- Artifacts match the OpenCode cell (`model_output/<label>/` and `model_traj/<label>/`
+  under `runs/jb/dataset/`), so judge and report are unchanged.
+- No filesystem sandbox: the OpenCode runner fences each rollout to its workspace, Pi
+  does not. The prompt's "only access files within the workspace" is the only
+  isolation; block web hosts during runs as noted below.
+
 Note: JobBench data, including `RUBRICS.json`, is public on Hugging Face, so an
 executor with web access may retrieve it. Block those hosts during runs as
 described under [Web access](EXPERIMENTS.md#web-access).

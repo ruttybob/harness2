@@ -58,4 +58,69 @@ Always-on token caps follow `opencode.py` (24k across c1-c4), with the same reas
 
 ## Non-goals for this cut
 
-JobBench / LAB / WorkBuddy adapters under the pi substrate (they shell into upstream runners written for OpenCode/Codex); Docker isolation; worktree parallel runs; a UI.
+LAB / WorkBuddy adapters under the pi substrate (they shell into upstream runners written for OpenCode/Codex); Docker isolation; worktree parallel runs; a UI. JobBench left this list: see the next section.
+
+## JobBench cell (`--bench jb --substrate pi`)
+
+The first real benchmark on this substrate. The non-goal above now covers LAB and
+WorkBuddy only.
+
+- **Adapter**: `JobBenchAdapter(substrate="pi")` builds `PiSubstrate(runs_root=<run store>,
+  launcher=self._launch_pi)`. A substrate with a `launcher` hands each rollout to that
+  function, as `OpencodeSubstrate` and `CodexSubstrate` do; without one, pi-local is
+  unchanged (`tests/test_pi_substrate.py`).
+- **Spec**: `install_mode` stays `pi_agent_dir`, `allow_subagents=True`, and run IDs and the
+  sweep namespace are built as for the other substrates (`jb-pi-agg1` for `--k 1 --mode
+  parallel`). `validate_tree` refuses skill names Pi rejects, before a rollout is paid for.
+- **Launcher**: `harness2/benchmarks/jb_pi_runner.py` keeps the artifact contract of
+  `jb_opencode_runner.py`: same `PROMPT`, a pristine `task_folder/` and an empty `output/`
+  under `/tmp/hevo_ws/`, deliverables moved to `model_output/<label>/`, one stdout JSONL
+  per attempt under `model_traj/<label>/`, logs under `.harness2-logs/`, and upstream's
+  second attempt when the first delivers nothing. So `trajectory`, `_require_artifacts`,
+  `artifacts_intact` and `_extract` are the OpenCode cell's code, unchanged. The rollout
+  runs in the adapter's process: `pi -p --mode json --agent-dir <staged> --session-dir
+  <workspace>/.pi-sessions`, a scrubbed env with the judge venv first on `PATH`, and the
+  per-task timeout (2400 s) as a SIGKILL of Pi's whole process group.
+- **Exit notes**: a non-zero exit appends a Pi-shaped `message_end` event with
+  `stopReason: "error"` carrying the OpenCode runner's wording (exit 124 at the time
+  limit), which `render_events` shows as `[ERROR]`.
+- **Baseline**: `third_party/jb_runner/pi_base_harness/`, the four always-on files, empty:
+  v0 is the bare stock Pi, and Pi carries comments into the prompt, so they cannot be
+  comment stubs as the OpenCode baseline is. Hashed in `dependencies/ASSETS.json`, listed
+  in `third_party/jb_runner/PROVENANCE.md`.
+- **Preflight**: `pi` on `PATH`, a `provider/model` solver id, saved Pi credentials
+  (existence only), the upstream judge script and its venv. No OpenCode checkout, no Bun;
+  `harness2-check --bench jb --substrate pi` follows the same rule.
+- **CLI**: `--substrate pi` is accepted for `--bench jb` only; `lab` and `wb` answer with
+  one remediation line and a non-zero exit.
+
+shortcut: no filesystem sandbox for Pi. The OpenCode runner fences each rollout to its
+workspace; under Pi the prompt's "only access files within the workspace" is the only
+isolation.
+
+### Acceptance (JobBench cell)
+
+1. `pytest tests/test_pi_jobbench.py`: spec, install mode and base tree with its asset
+   hashes; the artifact contract against a fake `pi` (cache adoption, retry, no output
+   left unmarked, timeout kills the process group); harness text reaching Pi through the
+   agent dir and not the workspace; launcher argv and env without secrets; preflight
+   without OpenCode; the CLI gates.
+2. `pytest tests -q` green, `ruff check harness2 tests` clean.
+3. One live rollout and one judge call on one task, by hand, outside the loop:
+
+   ```bash
+   HARNESS2_SOLVER_MODEL=<provider/model> .venv/bin/python -c \
+     'from harness2.benchmarks.jobbench import JobBenchAdapter as A; a = A(substrate="pi"); \
+      print(a.execute("<profession>/taskN", None, "jb-pi-agg1/<profession>__taskN/live-0"))'
+   HARNESS2_JUDGE_BASE_URL=<url> HARNESS2_JUDGE_API_KEY=<key> HARNESS2_JUDGE_MODEL=<id> \
+     .venv/bin/python -c \
+     'import sys; from harness2.benchmarks.jobbench import JobBenchAdapter as A; \
+      print(A(substrate="pi").score(sys.argv[1], "<profession>/taskN"))' <run_dir>
+   ```
+
+   Done on 2026-12-10 on `civil_engineers/task1` with `zai/glm-5.4`: the rollout delivered
+   `Miller_Creek_Culvert_Estimate.xlsx` into `model_output/<label>/` and left a 135,929-line
+   event stream in `model_traj/<label>/`; the judge (`glm-5.3-flash` through the z.ai
+   OpenAI-compatible endpoint) returned 40/50, 85%, 6 of 7 rubrics passed. No OpenCode
+   checkout was involved: `harness2-check --bench jb --substrate pi` asks for the same
+   judge environment as the OpenCode cell and nothing else.
