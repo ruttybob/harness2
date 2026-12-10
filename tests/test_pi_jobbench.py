@@ -300,26 +300,25 @@ class PiJobbenchTests(unittest.TestCase):
         assert any("OpenCode dependencies missing" in e for e in oc_errors)
         self._adapter().preflight()
 
-    def test_cli_accepts_pi_for_jb_only(self):
+    def test_cli_accepts_pi_for_the_benchmarks_that_have_a_pi_cell(self):
         assert "pi" in C.SUBSTRATES
         assert isinstance(C.make_adapter("jb", None, "pi").substrate, PiSubstrate)
-        for bench in ("lab", "wb"):
-            with self.assertRaisesRegex(ValueError, "jb only"):
-                C.make_adapter(bench, None, "pi")
+        with self.assertRaisesRegex(ValueError, "wb runs on oc or cx"):
+            C.make_adapter("wb", "office", "pi")
         with self.assertRaisesRegex(ValueError, "unknown substrate"):
             C.make_adapter("jb", None, "nope")
         assert "pi (the installed" in run_sweep._build_parser().format_help()
 
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            code = run_sweep.main(["--bench", "lab", "--substrate", "pi", "--dry-run"])
+            code = run_sweep.main(["--bench", "wb", "--subset", "office", "--substrate", "pi"])
         assert code == 1
-        assert err.getvalue().startswith("error: --substrate pi is supported by --bench jb only")
+        assert "wb runs on oc or cx" in err.getvalue()
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = check_cli.main(["--bench", "lab", "--substrate", "pi"])
         assert code == 1
-        assert out.getvalue().startswith("FAIL: --substrate pi is supported by --bench jb only")
+        assert "jb only" not in out.getvalue()
 
 
 if __name__ == "__main__":
