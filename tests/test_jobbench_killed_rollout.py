@@ -97,17 +97,19 @@ class KilledRolloutTests(unittest.TestCase):
         return render_events(traj, obs_trunc=1000, max_chars=10_000).splitlines()
 
     def test_rollout_stopped_at_the_time_limit_says_so(self):
-        delivered, (traj,) = self._roll("slow", limit="1")
+        # 3 s, not 1: under load the fake bun has not written its draft when a 1 s
+        # limit lands, the runner retries, and the rollout is no longer the one tested.
+        delivered, (traj,) = self._roll("slow", limit="3")
 
         self.assertTrue(delivered)
         last = self._rendered(traj)[-1]
         self.assertTrue(last.startswith("[ERROR] "), last)
-        self.assertIn("stopped at the 1 s time limit (exit 124)", last)
+        self.assertIn("stopped at the 3 s time limit (exit 124)", last)
         self.assertIn("kept as the deliverable", last)
         self.assertIn("EXIT 124:", self._log())
 
     def test_note_survives_an_unterminated_last_event(self):
-        delivered, (traj,) = self._roll("unterminated", limit="1")
+        delivered, (traj,) = self._roll("unterminated", limit="3")
 
         self.assertTrue(delivered)
         lines = self._rendered(traj)
