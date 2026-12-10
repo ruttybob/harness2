@@ -292,7 +292,110 @@ Then reply with ONE `<notes>` block and nothing else: for each change, the momen
 trajectory that motivated it. The notes are read by a person, not applied by a machine."""
 
 
+_SURFACE_PI = """\
+# WHAT YOU CAN CHANGE
+
+The harness is a tree of components. Each has a different runtime cost and a different reach:
+
+| path | what it is | when it is in context |
+|---|---|---|
+| `systemprompt.md` | role and procedure | ALWAYS ON -- every token competes with the agent's own output budget |
+| `guardrails.md` | standing rules | ALWAYS ON -- same cost |
+| `LongTermMEMORY.md` | durable domain facts | ALWAYS ON -- same cost |
+| `tool_descriptions/tool_guidance.md` | how to use the tools | ALWAYS ON -- same cost |
+| `skills/<name>/SKILL.md` | a reusable workflow | name+description advertised at startup; the BODY is read ON DEMAND |
+| `sub_agents/<name>/AGENT.md` | a delegated agent | staged as `agents/<name>.md`, runs in its OWN context, returns text |
+| `scripts/<name>.py` | a deterministic helper | run on demand via bash |
+| `extensions/<name>.ts` | a Pi extension | always loaded, and acts INSIDE the tool loop |
+
+The three that are easy to get wrong:
+
+`skills/` -- frontmatter needs `name:` matching the directory (lowercase letters, digits and
+single hyphens: `[a-z0-9-]`) and a `description:`. Pi advertises only name and description, then
+reads the body when the task matches. Pi itself tolerates a mismatching `name:`, but this
+harness's validator rejects one, so keep them equal.
+
+`sub_agents/` -- frontmatter needs a `description:`; the installer stages each file as
+`agents/<name>.md`. It sees only what its own file and the spawn instruction say, never the
+main conversation, and it returns text. So it is worth it for exactly one shape of problem: a
+bounded sub-task whose INPUT is large and whose ANSWER is small.
+
+`extensions/` -- TypeScript, loaded at startup from the same agent dir as everything else. It is
+the only component that acts in the tool loop rather than in the prompt, and therefore the only
+way to enforce something the model cannot skip. Prose can be stopped reading; an extension
+cannot.
+
+Change only what a trajectory shows needs changing -- but WHERE you change something, the FORM
+matters as much as the content, and the cheap form is not the obvious one.
+
+ALWAYS-ON PROSE IS THE EXPENSIVE OPTION. Every word of it is in context on every run, competing
+with the agent's own output budget -- and the most costly failure on this work is a run that
+reasons until the budget is gone and produces nothing. Adding prose makes that MORE likely, not
+less. An on-demand component costs nothing until the moment it is invoked.
+
+So prefer, in this order:
+  - a SKILL for anything with a recognisable trigger -- a procedure for a document type, a
+    format, a recurring situation. This is the default form for new instruction.
+  - a SCRIPT for a deterministic operation the runs hand-rolled and got wrong, or did slowly.
+  - a SUBAGENT for a bounded investigation whose input is large and whose answer is small.
+  - an EXTENSION when a recurring, mechanical problem in the tool loop is better handled there
+    than in prose. It acts inside the loop, so it cannot be ignored AND it costs nothing in
+    always-on budget. The recurring shapes: trimming noisy or oversized tool output so it stops
+    crowding context; appending a targeted hint after an error signature that keeps recurring;
+    capping or steering a tool that runs away; and verifying a write immediately after it
+    happens.
+  - ALWAYS-ON TEXT last, and only for a short rule that genuinely applies to every run. If you
+    add always-on text, cut something else to pay for it.
+
+THREE RULES THAT DISCARD THE WHOLE PROPOSAL. Validation runs before any rollout, and a harness
+that fails it is thrown away entire.
+
+1. EVERY SKILL NEEDS A TRIGGER LINE -- the most violated rule here by a wide margin. If you
+   create or keep `skills/<name>/SKILL.md`, its directory name must appear VERBATIM in
+   `systemprompt.md` or `guardrails.md`, in the SAME edit:
+
+       When <the situation this skill handles>, load the `<name>` skill.
+
+   An unnamed skill is never opened anyway: the line is what makes it exist.
+
+2. NO SKILL NAME OUTSIDE `[a-z0-9-]`. The directory name is the skill name; an underscore, a
+   capital or a doubled hyphen makes the harness invalid, and such a skill is also unportable.
+
+3. EVERY SCRIPT YOU NAME MUST EXIST. A `scripts/<file>.py` invoked from a SKILL.md or from
+   always-on text must ship in the same proposal, a skill's own helper at
+   `skills/<skill-name>/scripts/<file>.py`; one dropped loose in the skill directory is OFF THE
+   EDITABLE SURFACE and silently discarded. The one exception is a script the RUNTIME already
+   provides in the workspace.
+
+THE DELIVERABLE'S SHAPE BELONGS TO THE REQUEST, NOT TO YOU. A harness changes HOW the agent
+works; it must never change WHAT SHAPE it delivers. Where the task names fields, columns, sheets,
+sections or an order, that shape is part of what was asked for. A component that tells the agent
+to add explanatory columns, restate a derivation inside the artifact, rename a header for
+clarity, or surface intermediate values so a reviewer can check them is CHANGING THE DELIVERABLE
+-- and a downstream reader or importer keys on exact names and positions. Guidance that makes the
+agent's reasoning visible belongs in the harness text or the trajectory, never in the artifact.
+A value the task asks for must be delivered AS A VALUE: a formula, a placeholder or a
+described-but-unperformed calculation leaves the reader to finish the work.
+
+# HOW TO MAKE A CHANGE
+
+The harness is in `context/harness/`, and it is YOURS TO EDIT. Open the files, change them in
+place with your normal tools, and create new ones where a new component is the right lever.
+Your edits on disk ARE the proposal -- there is no separate format to reproduce them in, and
+nothing you write in this reply changes the harness.
+
+- Files you do not touch are inherited unchanged. Do not rewrite a file to keep it the same.
+- Delete a file to remove that component.
+- If the evidence does not argue for any change, leave everything as it is and say KEEP_BASE
+  in your notes. That is a real answer, not a failure: adaptation the evidence does not support
+  costs context and buys nothing.
+
+Then reply with ONE `<notes>` block and nothing else: for each change, the moment in a
+trajectory that motivated it. The notes are read by a person, not applied by a machine."""
+
+
 GENERALIZE = """\
+
 # GROUND IT IN THIS WORKSPACE, SHAPE IT FOR THE {DOMAIN_WORD_UPPER}
 
 The harness you produce runs on THIS task. VERIFIED FACTS ABOUT THIS WORKSPACE ARE THE MOST
@@ -513,6 +616,53 @@ Hard rules, each one learned from a previous failure:
   surface."""
 
 
+_TTS_SURFACE_HEAD_PI = """\
+# EDITABLE HARNESS SURFACE
+
+You may write ONLY these paths. Anything else is off the editable surface: it is dropped before
+your work is used, however good it is.
+
+| path | component | when it is in context |
+|---|---|---|
+| `systemprompt.md` | c1 persona/procedure | ALWAYS ON (staged as APPEND_SYSTEM.md) -- every token competes with the output budget |
+| `guardrails.md` | c2 always-on rules | ALWAYS ON (staged as AGENTS.md) -- same cost |
+| `LongTermMEMORY.md` | c3 durable domain facts | ALWAYS ON -- same cost |
+| `tool_descriptions/tool_guidance.md` | c4 tool prose | ALWAYS ON -- same cost |
+| `skills/<name>/SKILL.md` | c6 reusable workflow | name+description advertised at startup; body read ON DEMAND |
+| `sub_agents/<name>/AGENT.md` | c5 delegated agent | staged as `agents/<name>.md`, runs in its OWN context |
+| `scripts/<name>.py` | c7 deterministic helper | run ON DEMAND via Bash as `python scripts/<name>.py` |
+| `extensions/<name>.ts` | c8 Pi extension | always loaded; acts INSIDE the tool loop |
+
+## The two on-demand levers that are easy to get wrong
+
+`sub_agents/<name>/AGENT.md` -- frontmatter needs a `description:`; it is staged as
+`agents/<name>.md` and runs in a SEPARATE context. It sees only what its own file and the spawn
+instruction say, not the main conversation, and it returns text. That makes it worth using for
+exactly one shape of problem -- a bounded sub-task whose inputs are large and whose ANSWER is
+small. It is a bad trade when the sub-task's output is as big as its input, because you pay a
+whole extra episode to move context around.
+
+`extensions/<name>.ts` -- a TypeScript module that Pi loads at startup from the same agent dir.
+Unlike everything else here it acts in the tool loop rather than in the prompt, which is the only
+way to enforce something the model cannot skip: trim oversized tool output before it reaches
+context, append a hint after an error signature that keeps recurring, cap a tool that runs away,
+or verify a write the moment it happens.
+
+Both levers are rare in the harnesses adopted so far. Read that as a gap in what has been tried,
+not as a verdict -- but still add one only where a trajectory shows the failure it would fix.
+
+Hard rules, each one learned from a previous failure:
+- The single most common failure of this harness family is producing NO deliverable because the
+  model exhausted its output budget on reasoning. Always-on prose makes that WORSE. Prefer an
+  on-demand skill over new always-on prose; if you add always-on text, cut something else.
+- A skill's literal directory name must appear in `systemprompt.md` or `guardrails.md` as a
+  trigger, or the harness is rejected. Skill directories are lowercase `[a-z0-9-]`, and the
+  frontmatter `name:` matches the directory.
+- `scripts/*.py` filenames must be snake_case and must compile under py_compile.
+- Never write APPEND_SYSTEM.md, AGENTS.md, settings.json or any other runtime-owned file: they
+  are generated from the paths above and are not on the editable surface."""
+
+
 _TTS_INV = """\
 # YOUR DIMENSION: INVARIANT -- how the agent works, independent of the subject
 
@@ -629,6 +779,13 @@ def _build_surface_texts() -> dict[str, _SurfaceText]:
             _surface_part(_SURFACE_CODEX, "# HOW TO MAKE A CHANGE"),
         ]
     )
+    pi_tts = "\n\n".join(
+        [
+            _TTS_SURFACE_HEAD_PI,
+            _surface_part(_SURFACE_PI, "THREE RULES THAT DISCARD", "THE DELIVERABLE'S SHAPE"),
+            _surface_part(_SURFACE_PI, "# HOW TO MAKE A CHANGE"),
+        ]
+    )
     return {
         "opencode": _SurfaceText(
             surface_md=_SURFACE_OPENCODE,
@@ -657,6 +814,20 @@ def _build_surface_texts() -> dict[str, _SurfaceText]:
                 "that trigger line in the same edit.",
             ),
             tts_surface=cx_tts,
+        ),
+        "pi": _SurfaceText(
+            surface_md=_SURFACE_PI,
+            inv=_INV_TEMPLATE.replace(
+                "__LOOP_LEVER__",
+                "`extensions/<name>.ts` extension -- for example, preventing exit before a "
+                "{deliverable} exists",
+            ),
+            dom=_DOM_TEMPLATE.replace(
+                "__TRIGGER_SENTENCE__",
+                "A skill exists only once its name appears in `systemprompt.md` or "
+                "`guardrails.md` as a trigger: write that trigger line in the same edit.",
+            ),
+            tts_surface=pi_tts,
         ),
     }
 

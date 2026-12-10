@@ -187,6 +187,15 @@ def test_fold_stream_and_final_message():
     assert "boom" in err and "aborted" in err
 
 
+def test_prompt_packs_resolve_for_pi():
+    from harness2.core import prompts
+
+    st = prompts._st(PI_SURFACE)
+    assert "extensions/<name>.ts" in st.surface_md
+    assert "APPEND_SYSTEM.md" in st.tts_surface
+    assert "extensions/<name>.ts" in st.inv
+
+
 def test_pi_channel_is_wired():
     assert "pi" in CHANNELS
     channel = resolve_channel_model("pi", "deepseek/deepseek-flash")

@@ -1,6 +1,6 @@
 # pi substrate: harness refinement for the installed Pi
 
-Status: design, unmerged. Worktree `~/pets/worktrees/harness2/pi-substrate`, branch `feat/pi-substrate`, fork `ruttybob/harness2`.
+Status: implemented on this branch. Worktree `~/pets/worktrees/harness2/pi-substrate`, branch `feat/pi-substrate`, fork `ruttybob/harness2`.
 
 ## Goal
 
