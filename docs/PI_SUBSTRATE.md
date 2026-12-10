@@ -24,11 +24,22 @@ Docs: `~/.pi/agent/install/releases/1.9.0/node_modules/@earendil-works/pi-coding
 | `guardrails.md` | `AGENTS.md` | c2 guardrails |
 | `LongTermMEMORY.md` | appended to `AGENTS.md` under `## Long-term memory` | c3 memory |
 | `skills/<name>/SKILL.md` (+ files) | `skills/<name>/` | c6 skills |
-| `sub_agents/<name>.md` | `agents/<name>.md` | c5 delegation |
 | `scripts/<name>.*` (+ `README.md` stub) | `scripts/` | c7 scripts |
 | `extensions/<name>.ts` (+ `README.md` stub) | `extensions/` | c8 middleware |
 
 Always-on token caps follow `opencode.py` (24k across c1-c4), with the same reason string. Skill names follow pi's rule: lowercase, `[a-z0-9-]+`, folder name == `name:` in frontmatter.
+
+### c5 is off this surface: pi is polymorphic
+
+Pi has no agent-file format of its own. A sub-agent spawner reaches it as an installed package or
+extension (`@tintinweb/pi-subagents` is the one this machine's live config carries), so a
+rollout cannot be handed one as an editable file. Staging `agents/<name>.md` looked plausible
+and is inert: on 2026-12-10 a staged tree with one agent file answered "read, bash, edit, write"
+as the complete tool list. So `sub_agents/` is refused for pi (`allow_subagents=False`), no
+`agents/` directory is written, and both prompt packs say delegation is unavailable here and
+point at a skill or a script instead. The same reasoning is a caveat for the whole surface: the
+staged agent dir is stock pi plus this tree, not this machine's live config, and packages
+(codemode, sub-agents, shell jobs, ponytail) do not travel with it.
 
 ## Execution
 
@@ -69,7 +80,7 @@ WorkBuddy only.
   launcher=self._launch_pi)`. A substrate with a `launcher` hands each rollout to that
   function, as `OpencodeSubstrate` and `CodexSubstrate` do; without one, pi-local is
   unchanged (`tests/test_pi_substrate.py`).
-- **Spec**: `install_mode` stays `pi_agent_dir`, `allow_subagents=True`, and run IDs and the
+- **Spec**: `install_mode` stays `pi_agent_dir`, `allow_subagents=False`, and run IDs and the
   sweep namespace are built as for the other substrates (`jb-pi-agg1` for `--k 1 --mode
   parallel`). `validate_tree` refuses skill names Pi rejects, before a rollout is paid for.
 - **Launcher**: `harness2/benchmarks/jb_pi_runner.py` keeps the artifact contract of

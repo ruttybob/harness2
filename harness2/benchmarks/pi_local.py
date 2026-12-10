@@ -69,7 +69,7 @@ class PiLocalAdapter:
             install_mode="pi_agent_dir",
             prompts=BenchPrompts(work="carry a local task from its prompt.md to the files it asks for"),
             channels={"proposer": channel, "selector": channel, "solver": channel},
-            allow_subagents=True,
+            allow_subagents=False,
         )
         self._base = Path(harness_dir) if harness_dir else self.root / "base_harness"
 

@@ -48,13 +48,6 @@ def live_tree(agent_dir: Path) -> dict[str, str]:
         p = agent_dir / src
         if p.is_file():
             out[dest] = p.read_text(encoding="utf-8", errors="replace")
-    for md in sorted((agent_dir / "agents").glob("*.md")):
-        text = md.read_text(encoding="utf-8", errors="replace")
-        if not AGENT_NAME.fullmatch(md.stem):
-            continue
-        if not re.search(r"^description:\s*\S", text[:600], re.M):
-            continue
-        out[f"sub_agents/{md.stem}/AGENT.md"] = text
     skills = agent_dir / "skills"
     if skills.is_dir():
         for skill in sorted(skills.iterdir()):

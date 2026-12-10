@@ -161,7 +161,7 @@ class PiJobbenchTests(unittest.TestCase):
     def test_pi_cell_is_a_spec_a_substrate_and_a_base_tree(self):
         spec = make_spec("pi")
         assert spec.install_mode == PI_INSTALL_MODE
-        assert spec.allow_subagents is True
+        assert spec.allow_subagents is False
         adapter = self._adapter()
         assert isinstance(adapter.substrate, PiSubstrate)
         assert adapter.substrate._launcher.__func__ is JobBenchAdapter._launch_pi

@@ -304,7 +304,6 @@ The harness is a tree of components. Each has a different runtime cost and a dif
 | `LongTermMEMORY.md` | durable domain facts | ALWAYS ON -- same cost |
 | `tool_descriptions/tool_guidance.md` | how to use the tools | ALWAYS ON -- same cost |
 | `skills/<name>/SKILL.md` | a reusable workflow | name+description advertised at startup; the BODY is read ON DEMAND |
-| `sub_agents/<name>/AGENT.md` | a delegated agent | staged as `agents/<name>.md`, runs in its OWN context, returns text |
 | `scripts/<name>.py` | a deterministic helper | run on demand via bash |
 | `extensions/<name>.ts` | a Pi extension | always loaded, and acts INSIDE the tool loop |
 
@@ -315,10 +314,10 @@ single hyphens: `[a-z0-9-]`) and a `description:`. Pi advertises only name and d
 reads the body when the task matches. Pi itself tolerates a mismatching `name:`, but this
 harness's validator rejects one, so keep them equal.
 
-`sub_agents/` -- frontmatter needs a `description:`; the installer stages each file as
-`agents/<name>.md`. It sees only what its own file and the spawn instruction say, never the
-main conversation, and it returns text. So it is worth it for exactly one shape of problem: a
-bounded sub-task whose INPUT is large and whose ANSWER is small.
+Delegation is NOT on this surface. Pi is a polymorphic harness: tools such as a sub-agent
+spawner arrive as packages and extensions, not as agent files a rollout can be given, so
+`sub_agents/` is refused here. Reach a bounded sub-task with a skill (write the partial result
+to a file, read it back) or a script instead.
 
 `extensions/` -- TypeScript, loaded at startup from the same agent dir as everything else. It is
 the only component that acts in the tool loop rather than in the prompt, and therefore the only
@@ -337,7 +336,6 @@ So prefer, in this order:
   - a SKILL for anything with a recognisable trigger -- a procedure for a document type, a
     format, a recurring situation. This is the default form for new instruction.
   - a SCRIPT for a deterministic operation the runs hand-rolled and got wrong, or did slowly.
-  - a SUBAGENT for a bounded investigation whose input is large and whose answer is small.
   - an EXTENSION when a recurring, mechanical problem in the tool loop is better handled there
     than in prose. It acts inside the loop, so it cannot be ignored AND it costs nothing in
     always-on budget. The recurring shapes: trimming noisy or oversized tool output so it stops
@@ -629,18 +627,15 @@ your work is used, however good it is.
 | `LongTermMEMORY.md` | c3 durable domain facts | ALWAYS ON -- same cost |
 | `tool_descriptions/tool_guidance.md` | c4 tool prose | ALWAYS ON -- same cost |
 | `skills/<name>/SKILL.md` | c6 reusable workflow | name+description advertised at startup; body read ON DEMAND |
-| `sub_agents/<name>/AGENT.md` | c5 delegated agent | staged as `agents/<name>.md`, runs in its OWN context |
 | `scripts/<name>.py` | c7 deterministic helper | run ON DEMAND via Bash as `python scripts/<name>.py` |
 | `extensions/<name>.ts` | c8 Pi extension | always loaded; acts INSIDE the tool loop |
 
-## The two on-demand levers that are easy to get wrong
+## The on-demand lever that is easy to get wrong
 
-`sub_agents/<name>/AGENT.md` -- frontmatter needs a `description:`; it is staged as
-`agents/<name>.md` and runs in a SEPARATE context. It sees only what its own file and the spawn
-instruction say, not the main conversation, and it returns text. That makes it worth using for
-exactly one shape of problem -- a bounded sub-task whose inputs are large and whose ANSWER is
-small. It is a bad trade when the sub-task's output is as big as its input, because you pay a
-whole extra episode to move context around.
+Delegation is not a c5 file here: Pi is polymorphic, and a sub-agent spawner reaches it as an
+installed package or extension, which a rollout cannot be handed. A bounded sub-task whose input
+is large and whose answer is small is reached with a skill (write the partial result to a file,
+read it back) or a script.
 
 `extensions/<name>.ts` -- a TypeScript module that Pi loads at startup from the same agent dir.
 Unlike everything else here it acts in the tool loop rather than in the prompt, which is the only
@@ -663,11 +658,17 @@ Hard rules, each one learned from a previous failure:
   are generated from the paths above and are not on the editable surface."""
 
 
+_SUBAGENT_LEVER = """\
+- a bounded sub-task drowned the context and returned
+  something small (read N documents -> one table)     -> a `sub_agents/*/AGENT.md`, spawned
+  in its own context; write its AGENT.md to stand alone, it cannot see the main context"""
+
+
 _TTS_INV = """\
 # YOUR DIMENSION: INVARIANT -- how the agent works, independent of the subject
 
-You own the machinery: tool guidance, `scripts/*.py`, `sub_agents/*/AGENT.md`, the tool-loop
-lever, and SHORT imperative always-on rules that hold for essentially EVERY task in this
+You own the machinery: tool guidance, `scripts/*.py`, delegation where the surface has it,
+the tool-loop lever, and SHORT imperative always-on rules that hold for essentially EVERY task in this
 {domain} (output discipline, verification order, format mechanics, budget and finalization).
 
 You do NOT write domain facts, situation-specific knowledge, or domain skills -- that is the
@@ -679,9 +680,7 @@ Pick the cheapest mechanism that fixes what the trajectory shows:
   deterministic `scripts/*.py` helper it can call instead of improvising
 - a required step is skipped under time pressure      -> ONE always-on rule, stated in an
   imperative line (every token here competes with the {deliverable} -- if you add, cut)
-- a bounded sub-task drowned the context and returned
-  something small (read N documents -> one table)     -> a `sub_agents/*/AGENT.md`, spawned
-  in its own context; write its AGENT.md to stand alone, it cannot see the main context
+{subagent_lever}
 - a check the model demonstrably skips when told to,
   or a deterministic transform of a tool's output     -> the tool-loop lever (see the surface
   table), which runs in the tool loop and therefore cannot be skipped
@@ -762,6 +761,7 @@ class _SurfaceText:
     inv: str
     dom: str
     tts_surface: str
+    subagent_lever: str = _SUBAGENT_LEVER
 
 
 def _build_surface_texts() -> dict[str, _SurfaceText]:
@@ -828,6 +828,11 @@ def _build_surface_texts() -> dict[str, _SurfaceText]:
                 "`guardrails.md` as a trigger: write that trigger line in the same edit.",
             ),
             tts_surface=pi_tts,
+            subagent_lever=(
+                "- a bounded sub-task drowned the context and returned\n"
+                "  something small (read N documents -> one table)     -> Pi has no c5 file for\n"
+                "  this; make a skill that writes the partial result to a file and reads it back"
+            ),
         ),
     }
 
@@ -849,6 +854,7 @@ def _tts_propose(bp: BenchPrompts, dim: str, st: _SurfaceText, *, k: int, index:
         deliverable=bp.deliverable_word,
         domain=bp.domain_word,
         levers=(bp.inv_levers if dim == "INV" else bp.dom_levers).strip(),
+        subagent_lever=st.subagent_lever,
     )
     where = (
         "Do not hedge toward an average or try to cover every base -- commit to the single "

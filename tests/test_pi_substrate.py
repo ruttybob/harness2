@@ -66,7 +66,6 @@ def make_tree(d: Path) -> Path:
         "guardrails.md": "Never invent a source.\n",
         "LongTermMEMORY.md": "The ledger has a sign convention.\n",
         "skills/grep-first/SKILL.md": SKILL.format(name="grep-first"),
-        "sub_agents/reader/AGENT.md": SUBAGENT,
         "scripts/collect.py": SCRIPT,
         "extensions/guard.ts": EXTENSION,
     }
@@ -96,7 +95,6 @@ def test_tree_maps_to_a_staged_agent_dir(tmp_path):
     assert (staged / "AGENTS.md").read_text() == compose_agents_md(src)
     assert json.loads((staged / "settings.json").read_text()) == PI_SETTINGS
     assert (staged / "skills" / "grep-first" / "SKILL.md").is_file()
-    assert (staged / "agents" / "reader.md").read_text() == SUBAGENT
     assert (staged / "scripts" / "collect.py").read_text() == SCRIPT
     assert (staged / "extensions" / "guard.ts").read_text() == EXTENSION
     assert (staged / "auth.json").read_text() == '{"providers":{}}'
@@ -194,6 +192,17 @@ def test_prompt_packs_resolve_for_pi():
     assert "extensions/<name>.ts" in st.surface_md
     assert "APPEND_SYSTEM.md" in st.tts_surface
     assert "extensions/<name>.ts" in st.inv
+
+
+def test_pi_surface_promises_no_c5():
+    """Pi reaches a sub-agent through a package, not a staged agent file (checked live 2026-12-10)."""
+    from harness2.core import prompts
+
+    st = prompts._st(PI_SURFACE)
+    for text in (st.surface_md, st.tts_surface, st.inv):
+        assert "sub_agents/<name>/AGENT.md" not in text
+        assert "sub_agents/*/AGENT.md" not in text
+    assert "refused here" in st.surface_md
 
 
 def test_pi_channel_is_wired():

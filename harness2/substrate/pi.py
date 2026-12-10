@@ -62,12 +62,6 @@ PI_SURFACE = SurfaceSpec(
             "Add one by emitting scripts/<name>.py. -->\n",
         ),
         (
-            "sub_agents/README.md",
-            "<!-- c5: delegated Pi agents, each in its OWN context. Add one as "
-            "sub_agents/<name>/AGENT.md with frontmatter `description:`; it is staged as "
-            "agents/<name>.md. -->\n",
-        ),
-        (
             "extensions/README.md",
             "<!-- c8: Pi extensions. Acts INSIDE the tool loop -- the only lever that can "
             "enforce something the model cannot skip. Add one as extensions/<name>.ts. -->\n",
@@ -157,9 +151,6 @@ def _stage_tree(tree_dir: Path, staged: Path) -> None:
         src = tree_dir / name
         if src.is_dir():
             shutil.copytree(src, staged / name, dirs_exist_ok=True)
-    for agent_md in sorted((tree_dir / "sub_agents").glob("*/AGENT.md")):
-        (staged / "agents").mkdir(exist_ok=True)
-        shutil.copy2(agent_md, staged / "agents" / f"{agent_md.parent.name}.md")
 
 
 def _copy_secrets(live_agent_dir: Path, staged: Path) -> None:
