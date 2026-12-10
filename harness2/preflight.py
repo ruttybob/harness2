@@ -43,12 +43,13 @@ def check(adapter, *, judge=False) -> list[str]:
             errors.append(f"{label}: {type(exc).__name__}; see README.md")
             return False
 
-    for validate in (
-        lambda: config.validate_models(judge=judge),
-        adapter.tasks,
-        OpencodeSubstrate().preflight,
-        adapter.preflight,
-    ):
+    # The Pi cell runs the installed Pi: no OpenCode checkout, patch or Bun to demand.
+    needs_opencode = getattr(adapter.substrate, "name", "") != "pi"
+    checks = [lambda: config.validate_models(judge=judge), adapter.tasks]
+    if needs_opencode:
+        checks.append(OpencodeSubstrate().preflight)
+    checks.append(adapter.preflight)
+    for validate in checks:
         try:
             validate()
         except (OSError, RuntimeError, ValueError) as exc:
@@ -57,7 +58,7 @@ def check(adapter, *, judge=False) -> list[str]:
     bench = adapter.spec.name.split("-", 1)[0]
     name = {"jb": "job-bench-eval", "lab": "harvey-labs", "wb": "workbuddy-bench"}[bench]
     repo = config.DEPENDENCIES / name
-    for dependency in (name, "opencode"):
+    for dependency in (name, "opencode") if needs_opencode else (name,):
         target = config.DEPENDENCIES / dependency
         if (target / ".git").exists():
             try:
@@ -73,7 +74,7 @@ def check(adapter, *, judge=False) -> list[str]:
             f"{dependency} patch",
             ["git", "-C", target, "apply", "--reverse", "--check", patch],
         )
-    if not (config.OPENCODE_DIR / "node_modules").is_dir():
+    if needs_opencode and not (config.OPENCODE_DIR / "node_modules").is_dir():
         errors.append(f"OpenCode dependencies missing; run harness2-setup {bench}")
 
     if any(
