@@ -134,4 +134,42 @@ isolation.
    event stream in `model_traj/<label>/`; the judge (`glm-5.3-flash` through the z.ai
    OpenAI-compatible endpoint) returned 40/50, 85%, 6 of 7 rubrics passed. No OpenCode
    checkout was involved: `harness2-check --bench jb --substrate pi` asks for the same
-   judge environment as the OpenCode cell and nothing else.
+   judge environment as the OpenCode cell and nothing else.## LAB, the second cell
+
+`harness2 --bench lab --substrate pi` runs the same Propose-Probe-Compose loop over HARVEY LAB
+matters. The cell keeps the OpenCode runner's artifact contract --
+`results/<run_id>/{config.json,transcript.jsonl,metrics.json,output/}`, documents read-only
+under `workspace/documents`, deliverables copied to `output/` -- so `run_eval`, the
+deliverable extraction and the trajectory reader are shared code, not a second implementation.
+
+What differs:
+
+- **Install**: the harness tree is materialised through `PiSubstrate.materialise` into a staged
+  agent dir, so nothing is rendered into the workspace. The base tree is
+  `{"systemprompt.md": PI_BASE_BODY}`, the Codex base body reused because both substrates take
+  an agent file and neither routes a relative write.
+- **Runner**: `harness2/benchmarks/lab_pi_runner.py` runs in the adapter's process, like
+  `jb_pi_runner.py`. The per-task timeout is a SIGKILL of Pi's process group, and a non-zero
+  exit is recorded in `metrics.json` rather than raised.
+- **Runtime scripts**: LAB's `read_doc.py` is referenced by a RELATIVE path in the prompt, so
+  `harness/scripts/*.py` from the LAB checkout are copied into `workspace/scripts/`; the
+  staged agent dir's own `scripts/` would never be reached by that rule.
+- **Validation**: `validate_tree` holds the same two LAB invariants as the Codex cell over the
+  always-on text Pi will be staged with (`output/<filename>` stated, binary documents read
+  only through `python3 scripts/read_doc.py`), plus Pi's skill-name rule.
+- **Trajectory**: `pi_session.jsonl` in the run directory, read by the same `render_events`
+  renderer as the other Pi cells.
+
+Judge: LAB's judge is harvey-labs' own (`--judge-model`), and `_JUDGE_KEYS` scrubs credentials
+by model prefix -- `vertex/` (ADC), `claude*` (ANTHROPIC_AUTH_TOKEN/BASE_URL), `gemini*`,
+`gpt*`. There is no base-URL override of its own, so a non-Vertex judge is one of those
+prefixes served through the endpoint those variables name.
+
+### Offline checks
+
+1. `pytest tests/test_pi_lab.py`: spec and install mode, the base tree and its two invariants,
+   and one `run_one` against a fake `pi` -- deliverables copied to `output/`, documents
+   read-only, runtime scripts in the workspace, `metrics.json`/`transcript.jsonl` fields,
+   and the trajectory renderer over the recorded stream.
+2. `pytest tests -q` green, `ruff check harness2 tests` clean.
+
