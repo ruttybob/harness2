@@ -35,7 +35,7 @@ from .. import config
 from ..core import runmark as RM
 from ..core import tree as HT
 from ..core.tree import SurfaceSpec
-from .base import Install
+from .base import Install, Launcher, RunRequest
 from .opencode import OPENCODE_SURFACE
 
 PI_SURFACE = SurfaceSpec(
@@ -185,6 +185,9 @@ class PiSubstrate:
     `runs_root / <run_id>` holds one rollout: work/ (the run's cwd), events.jsonl (stdout,
     verbatim), pi.log (stderr), final.md, exit.json. `task_ref` is only the label the caller
     reports; the run id already carries the namespace and the task.
+
+    With a `launcher` (a benchmark adapter's own rollout body) that function owns the run
+    directories instead, as with the OpenCode and Codex substrates.
     """
 
     name = "pi"
@@ -197,6 +200,7 @@ class PiSubstrate:
         thinking: str = "off",
         agent_dir: Path | None = None,
         pi_bin: str = "pi",
+        launcher: Launcher | None = None,
     ):
         self.runs_root = Path(runs_root)
         self.model = model or config.SOLVER_MODEL_OC
@@ -204,6 +208,7 @@ class PiSubstrate:
         env_dir = Path(config.env("PI_CODING_AGENT_DIR", "~/.pi/agent")).expanduser()
         self.live_agent_dir = Path(agent_dir) if agent_dir else env_dir
         self.pi_bin = pi_bin
+        self._launcher = launcher
 
     def surface(self) -> SurfaceSpec:
         return PI_SURFACE
@@ -265,6 +270,11 @@ class PiSubstrate:
     def execute(
         self, task_ref: str, install: Install, run_ids: list[str], timeout: int
     ) -> list[Path]:
+        if self._launcher is not None:
+            return self._launcher(
+                RunRequest(task_ref=task_ref, run_ids=tuple(run_ids), timeout=int(timeout)),
+                install,
+            )
         task_input = install.extras.get("task_input", "")
         if not task_input:
             raise ValueError(
