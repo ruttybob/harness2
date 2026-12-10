@@ -88,10 +88,13 @@ uv venv --python 3.12 .venv
 source .venv/bin/activate
 uv pip install -e '.[render]'
 harness2-demo --output runs/demo --k 2
+harness2-pi --tasks tasks --k 1 --from-live --model <provider/model>
 ```
 
 The local demo runs both recursion modes with deterministic editors and real
-Python executions. It requires no model credentials.
+Python executions. It requires no model credentials. `harness2-pi` runs one
+Propose-Probe-Compose step against the installed Pi over local task folders
+(`--dry-run` prints the plan without a model call).
 
 For model-backed benchmarks, install **Node.js 20+, the Google Cloud CLI**, and
 the [benchmark dependencies](docs/SETUP.md#requirements). LAB needs Pandoc and
