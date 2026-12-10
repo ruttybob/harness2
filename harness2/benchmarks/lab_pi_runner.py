@@ -100,8 +100,13 @@ def _summary(raw: str) -> dict:
             inp += int(usage.get("input") or 0)
             out += int(usage.get("output") or 0)
             reasoning += int(usage.get("reasoning") or usage.get("reasoningTokens") or 0)
-            if msg.get("stopReason") == "error":
-                error = msg.get("errorMessage") or "the model call failed"
+            # Only the LAST turn decides: a model error that a retry recovered from is not a
+            # failed rollout, and a stream that stops on one is.
+            error = (
+                msg.get("errorMessage") or "the model call failed"
+                if msg.get("stopReason") == "error"
+                else ""
+            )
             money = usage.get("cost") if isinstance(usage.get("cost"), dict) else {}
             total = money.get("total")
             cost += float(total) if isinstance(total, (int, float)) else 0.0

@@ -173,3 +173,22 @@ prefixes served through the endpoint those variables name.
    and the trajectory renderer over the recorded stream.
 2. `pytest tests -q` green, `ruff check harness2 tests` clean.
 
+### One live LAB rollout (2026-12-10)
+
+`banking-finance/compare-credit-agreement-against-term-sheet` with solver `zai/glm-5.4`:
+85 turns, 84 tool calls, 3 of 3 documents read, 2150 s, $3.44. The deliverable landed as
+`output/deviation-report.docx` (71 KB, 69 findings, 13 tables), copied into the run's
+`output/` from the workspace, with `config.json`, `metrics.json`, `transcript.jsonl` and a
+19 MB `pi_session.jsonl` beside it -- the artifact contract `run_eval` reads, produced by Pi
+with no OpenCode checkout involved (`dependencies/harvey-labs` holds only its own tree).
+
+Two defects this run surfaced, both fixed: the runtime `read_doc.py` lives in the vendored
+runner (`third_party/lab_runner/opencode/scripts`) plus the LAB skill scripts, not in
+`harness/scripts`; and an aborted model call used to be recorded as a clean run.
+
+**The judge call is still open.** Both viable judges are blocked on this machine:
+Vertex needs `aiplatform.googleapis.com` enabled in the GCP project (403 SERVICE_DISABLED,
+so `vertex/claude-*` and `vertex/gemini-*` fail), and the Anthropic-compatible z.ai endpoint
+answers with a `ThinkingBlock` first, which harvey-labs' judge reads as `content[0].text`
+(`AttributeError`); it also returned 429 code 1302 while probing.
+
