@@ -50,10 +50,10 @@ def make_adapter(
         raise ValueError(f"unknown bench {bench!r}; expected one of {BENCHES}")
     if substrate not in SUBSTRATES:
         raise ValueError(f"unknown substrate {substrate!r}; expected one of {SUBSTRATES}")
-    if substrate == "pi" and bench != "jb":
+    if substrate == "pi" and bench not in ("jb", "lab"):
         raise ValueError(
-            f"--substrate pi is supported by --bench jb only (the JobBench Pi cell), got "
-            f"--bench {bench!r}; lab and wb run on oc or cx"
+            f"--substrate pi is supported by --bench jb and --bench lab (the Pi cells), got "
+            f"--bench {bench!r}; wb runs on oc or cx"
         )
     if bench == "wb":
         if subset not in WB_SUBSETS:

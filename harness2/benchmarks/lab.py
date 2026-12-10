@@ -38,6 +38,8 @@ from ..core.spec import BenchPrompts, BenchSpec, resolve_channel_model
 from ..substrate.base import Install, RunRequest
 from ..substrate.codex import CODEX_SURFACE, CodexSubstrate
 from ..substrate.opencode import OPENCODE_SURFACE, OpencodeSubstrate
+from ..substrate.pi import PI_INSTALL_MODE, PI_SURFACE, PiSubstrate, check_skill_names
+from . import lab_pi_runner
 from .tasks import discover, select
 
 JUDGE_MODEL = config.LAB_JUDGE_MODEL
@@ -323,6 +325,11 @@ directly with shell tools such as `cat`.
 """
 
 
+# The base harness every Pi LAB cell starts from: the same rules the Codex base carries,
+# because both substrates take an agent file and neither routes a relative write.
+PI_BASE_BODY = CODEX_BASE_BODY
+
+
 _EXTRACT_SRC = r"""
 import json, sys
 from pathlib import Path
@@ -494,13 +501,17 @@ def _require_runtime_scripts() -> frozenset[str]:
 
 def lab_spec(substrate_name: str) -> BenchSpec:
     """The LAB BenchSpec for one substrate cell. A value, not a code path."""
-    if substrate_name not in ("oc", "cx"):
-        raise ValueError(f"substrate must be 'oc' or 'cx', got {substrate_name!r}")
+    if substrate_name not in ("oc", "cx", "pi"):
+        raise ValueError(f"substrate must be 'oc', 'cx' or 'pi', got {substrate_name!r}")
     channel = resolve_channel_model(None, None, effort="high")
     return BenchSpec(
         name="lab",
         runs_root=config.RUNS / "lab",
-        install_mode="workspace_config" if substrate_name == "oc" else "codex_root",
+        install_mode={
+            "oc": "workspace_config",
+            "cx": "codex_root",
+            "pi": PI_INSTALL_MODE,
+        }[substrate_name],
         prompts=LAB_BASE,
         channels={"proposer": channel, "selector": channel},
         domain_word="practice area",
@@ -539,6 +550,12 @@ class LabAdapter:
             self.substrate = OpencodeSubstrate(launcher=self._launch_oc)
             self.model = model or config.SOLVER_MODEL_OC
             self._results_root = config.RUNS / "lab" / "results" / "oc"
+        elif substrate == "pi":
+            self.model = model or config.SOLVER_MODEL_OC
+            self.substrate = PiSubstrate(
+                runs_root=config.RUNS / "lab", model=self.model, launcher=self._launch_pi
+            )
+            self._results_root = config.RUNS / "lab" / "results" / "pi"
         else:
             self.substrate = CodexSubstrate(launcher=self._launch_cx)
             self.model = model or config.SOLVER_MODEL_CX
@@ -754,6 +771,32 @@ class LabAdapter:
             dirs.append(self._run_dir(run_id))
         return dirs
 
+    def _launch_pi(self, req: RunRequest, install: Install) -> list[Path]:
+        """Pi's install is the staged agent dir, so nothing is rendered into the workspace.
+
+        shortcut: no filesystem sandbox for Pi, the workspace path in the prompt is the
+        isolation -- wrap pi in one before untrusted tasks.
+        """
+        self.substrate.preflight()
+        staged = install
+        if install.extras.get("harness") == "base":
+            staged = self.substrate.materialise(Path(install.staging_dir), self.spec, {})
+        dirs = []
+        for run_id in req.run_ids:
+            lab_pi_runner.run_one(
+                task_id=req.task_ref,
+                run_id=run_id,
+                results_root=self._results_root,
+                lab_repo=config.lab_repo(),
+                substrate=self.substrate,
+                agent_dir=Path(staged.staging_dir),
+                env=self.substrate.env(),
+                timeout=req.timeout,
+                skill_mode=self.skill_mode,
+            )
+            dirs.append(self._run_dir(run_id))
+        return dirs
+
     def _safe_rmtree(self, d: Path) -> None:
         """rm -rf restricted to this cell's results root — a guard, not a convenience."""
         d = Path(d).resolve()
@@ -779,7 +822,11 @@ class LabAdapter:
 
     def trajectory(self, run_dir: Path, *, obs_trunc: int) -> str:
         """The substrate's ONE renderer over the raw session stream, effectively uncapped."""
-        name = "opencode_session.jsonl" if self.substrate.name == "oc" else "codex_session.jsonl"
+        name = {
+            "oc": "opencode_session.jsonl",
+            "cx": "codex_session.jsonl",
+            "pi": lab_pi_runner.SESSION_NAME,
+        }[self.substrate.name]
         stream = Path(run_dir) / name
         if not stream.is_file():
             return f"(no trajectory recorded for {Path(run_dir).name})"
@@ -842,6 +889,8 @@ class LabAdapter:
         pid: the domain threads of one sweep share the path."""
         if self.substrate.name == "oc":
             d = self.spec.runs_root / f"_base_harness_{self.skill_mode}_{os.getpid()}"
+        elif self.substrate.name == "pi":
+            d = self.spec.runs_root / f"_base_harness_pi_{os.getpid()}"
         else:
             d = self.spec.runs_root / f"_base_harness_cx_{os.getpid()}"
         with _BASE_LOCK:
@@ -857,6 +906,8 @@ class LabAdapter:
                         },
                         d,
                     )
+                elif self.substrate.name == "pi":
+                    HT.write_tree(PI_SURFACE, {"systemprompt.md": PI_BASE_BODY}, d, stubs=False)
                 else:
                     HT.write_tree(CODEX_SURFACE, {"AGENTS.md": CODEX_BASE_BODY}, d)
                 _BASE_DONE.add(d)
@@ -867,6 +918,8 @@ class LabAdapter:
         via scripts/read_doc.py. oc checks the RENDERED prompt, cx the AGENTS.md body."""
         if self.substrate.name == "oc":
             self._validate_oc(tree)
+        elif self.substrate.name == "pi":
+            self._validate_pi(tree)
         else:
             self._validate_cx(tree)
 
@@ -923,6 +976,26 @@ class LabAdapter:
         if errs:
             raise ValueError(" | ".join(errs))
 
+    def _validate_pi(self, tree: dict[str, str]) -> None:
+        """Same two invariants as Codex, over the always-on text Pi will be staged with."""
+        check_skill_names(tree)
+        body = HT.always_on_text(PI_SURFACE, tree)
+        errs = []
+        if "output/" not in body:
+            errs.append(
+                "the always-on text must say deliverables go to output/<filename> "
+                "explicitly -- nothing routes relative paths, and anything left "
+                "outside output/ is invisible to grading. Add the output/ rule back."
+            )
+        if "read_doc.py" not in body:
+            errs.append(
+                "the always-on text must say .docx/.pdf/.pptx/.xlsx are readable only "
+                "via python3 scripts/read_doc.py <path> -- the read tool cannot parse "
+                "them and the agent will silently read binary noise. Add the rule back."
+            )
+        if errs:
+            raise ValueError(" | ".join(errs))
+
     def _tool_gate_problems(self, run_dir: Path) -> list[str]:
         """Disagreement between the emitted permission and tools allowlists; no config file
         is not a conflict."""
@@ -958,6 +1031,8 @@ class LabAdapter:
         if self.substrate.name == "oc":
             _require_runner(config.lab_repo() / "opencode" / "run_opencode.py")
             _require_runtime_scripts()
+        elif self.substrate.name == "pi":
+            pass  # the runner is this process, and Pi is already installed
         else:
             _require_runner(config.lab_repo() / "external" / "adapt_runs_cx" / "run_codex_lab.py")
         try:
