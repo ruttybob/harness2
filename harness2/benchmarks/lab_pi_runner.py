@@ -38,6 +38,7 @@ from pathlib import Path
 from ..substrate.pi import PiSubstrate, _parse_lines
 
 SESSION_NAME = "pi_session.jsonl"
+VENDORED_SCRIPTS = Path(__file__).resolve().parents[2] / "third_party" / "lab_runner" / "opencode" / "scripts"
 ASSIGNMENT = (
     "=== WORKSPACE ===\n{workspace}\n\n"
     "=== DOCUMENTS (read-only) ===\n{docs}\n\n"
@@ -87,6 +88,7 @@ def _summary(raw: str) -> dict:
     steps = 0
     inp = out = reasoning = 0
     cost = 0.0
+    error = ""
     for ev in events:
         etype = ev.get("type")
         if etype == "message_end":
@@ -98,6 +100,8 @@ def _summary(raw: str) -> dict:
             inp += int(usage.get("input") or 0)
             out += int(usage.get("output") or 0)
             reasoning += int(usage.get("reasoning") or usage.get("reasoningTokens") or 0)
+            if msg.get("stopReason") == "error":
+                error = msg.get("errorMessage") or "the model call failed"
             money = usage.get("cost") if isinstance(usage.get("cost"), dict) else {}
             total = money.get("total")
             cost += float(total) if isinstance(total, (int, float)) else 0.0
@@ -133,6 +137,7 @@ def _summary(raw: str) -> dict:
         "cost": cost,
         "tool_calls": calls,
         "final_text": texts[-1] if texts else "",
+        "error": error,
     }
 
 
@@ -171,15 +176,16 @@ def runtime_scripts(lab_repo: Path, workspace: Path) -> list[str]:
     The prompt's rule is a RELATIVE path, and a rollout's cwd is the workspace; the staged
     agent dir holds its own scripts, which that rule would never reach.
     """
-    src = Path(lab_repo) / "harness" / "scripts"
-    if not src.is_dir():
-        return []
     dst = Path(workspace) / "scripts"
     dst.mkdir(parents=True, exist_ok=True)
+    sources = [VENDORED_SCRIPTS / "read_doc.py"]
+    sources += sorted((Path(lab_repo) / "harness" / "skills").glob("*/scripts/*.py"))
     names = []
-    for p in sorted(src.glob("*.py")):
-        shutil.copy2(p, dst / p.name)
-        names.append(p.name)
+    for p in sources:
+        if p.is_file():
+            shutil.copy2(p, dst / p.name)
+            if p.name not in names:
+                names.append(p.name)
     return names
 
 
@@ -282,7 +288,7 @@ def run_one(
         "total_tokens": summary["input_tokens"] + summary["output_tokens"],
         "wall_clock_seconds": round(wall, 1),
         "cost_usd": round(summary["cost"], 4),
-        "finished_cleanly": rc == 0,
+        "finished_cleanly": rc == 0 and not summary["error"],
         "exit_code": rc,
         "tool_calls": len(summary["tool_calls"]),
         "documents_read": read,

@@ -71,8 +71,8 @@ class LabPiTests(unittest.TestCase):
         (task / "task.json").write_text(
             json.dumps({"title": "Lease review", "instructions": "Write memo.md.", "criteria": {}})
         )
-        (repo / "harness" / "scripts").mkdir(parents=True)
-        (repo / "harness" / "scripts" / "read_doc.py").write_text("# prints text\n")
+        (repo / "harness" / "skills" / "read-docs" / "scripts").mkdir(parents=True)
+        (repo / "harness" / "skills" / "read-docs" / "scripts" / "read_doc.py").write_text("# prints text\n")
         self.repo = repo
         self.results = self.root / "results"
 
