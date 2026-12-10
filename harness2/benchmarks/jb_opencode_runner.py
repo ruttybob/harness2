@@ -239,10 +239,8 @@ def _attempt(
     return code
 
 
-def _note_exit(traj_file: Path, log_file: Path, code: int, *, limit: str, kept: bool) -> None:
-    """Close the trajectory with an error event when the executor did not exit cleanly."""
-    if code == 0:
-        return
+def _exit_message(code: int, *, limit: str, kept: bool) -> str:
+    """Why the executor stopped; every JobBench launcher closes a trajectory with it."""
     span = f"{limit} s" if limit.isdigit() else limit
     if code == 124:
         why = f"was stopped at the {span} time limit (exit 124)"
@@ -257,7 +255,14 @@ def _note_exit(traj_file: Path, log_file: Path, code: int, *, limit: str, kept: 
         if kept
         else "the output directory was empty"
     )
-    message = f"Rollout runner: the executor {why}; {outcome}."
+    return f"Rollout runner: the executor {why}; {outcome}."
+
+
+def _note_exit(traj_file: Path, log_file: Path, code: int, *, limit: str, kept: bool) -> None:
+    """Close the trajectory with an error event when the executor did not exit cleanly."""
+    if code == 0:
+        return
+    message = _exit_message(code, limit=limit, kept=kept)
     event = {
         "type": "error",
         "timestamp": int(datetime.now().timestamp() * 1000),

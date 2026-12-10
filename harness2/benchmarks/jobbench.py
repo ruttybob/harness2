@@ -41,6 +41,8 @@ from ..install import codex_config_error
 from ..substrate.base import Install, RunRequest
 from ..substrate.codex import CodexSubstrate
 from ..substrate.opencode import OUTPUT_TOKEN_MAX, OpencodeSubstrate
+from ..substrate.pi import PI_INSTALL_MODE, PiSubstrate, check_skill_names
+from . import jb_pi_runner
 from .tasks import discover, select
 
 _RUNNER_DIR = config.THIRD_PARTY / "jb_runner"
@@ -50,6 +52,7 @@ OC_RUNNER = Path(__file__).resolve().parent / "jb_opencode_runner.py"
 CX_RUNNER = _RUNNER_DIR / "run_benchmark_codex_cli_adapt.sh"
 OC_BASE_HARNESS = _RUNNER_DIR / "harness_baseline_oc"
 CX_BASE_HARNESS = _RUNNER_DIR / "codex_base_harness"
+PI_BASE_HARNESS = _RUNNER_DIR / "pi_base_harness"
 
 
 def run_detached(cmd: list[str], *, timeout: int, **kw) -> None:
@@ -494,9 +497,9 @@ def render_opencode_tree(staged: Path, render_dir: Path, ctx: dict) -> None:
             shutil.copy(p, rd / ".opencode" / "plugin" / p.name)
 
 
-_INSTALL_MODE = {"oc": "workspace_agents_md", "cx": "codex_root"}
+_INSTALL_MODE = {"oc": "workspace_agents_md", "cx": "codex_root", "pi": PI_INSTALL_MODE}
 
-_DEFAULT_TIMEOUT = {"oc": 2400, "cx": 3600}
+_DEFAULT_TIMEOUT = {"oc": 2400, "cx": 3600, "pi": 2400}
 
 
 def _channels() -> dict:
@@ -507,7 +510,7 @@ def _channels() -> dict:
 
 def make_spec(substrate: str) -> BenchSpec:
     if substrate not in _INSTALL_MODE:
-        raise ValueError(f"JobBench substrate must be 'oc' or 'cx', got {substrate!r}")
+        raise ValueError(f"JobBench substrate must be 'oc', 'cx' or 'pi', got {substrate!r}")
     return BenchSpec(
         name="jb",
         runs_root=config.RUNS / "jb",
@@ -516,7 +519,7 @@ def make_spec(substrate: str) -> BenchSpec:
         channels=_channels(),
         domain_word="profession",
         leak_globs=("RUBRICS.json", "eval_result/**", "expected/**", "reference/**"),
-        allow_subagents=(substrate == "oc"),
+        allow_subagents=(substrate != "cx"),
         obs_trunc=config.JB_OBS_TRUNC,
         proposer_deliverables="contents",
     )
@@ -637,14 +640,19 @@ class JobBenchAdapter:
     ):
         self.split_file = split_file
         self.spec = make_spec(substrate)
-        launcher = self._launch_opencode if substrate == "oc" else self._launch_codex
-        self.substrate = (
-            OpencodeSubstrate(launcher=launcher)
-            if substrate == "oc"
-            else CodexSubstrate(launcher=launcher)
-        )
-        self.timeout = int(timeout or _DEFAULT_TIMEOUT[substrate])
         self.store = Path(store_root) if store_root else config.RUNS / "jb" / "dataset"
+        launcher = {
+            "oc": self._launch_opencode,
+            "cx": self._launch_codex,
+            "pi": self._launch_pi,
+        }[substrate]
+        if substrate == "pi":
+            self.substrate = PiSubstrate(runs_root=self.store, launcher=launcher)
+        elif substrate == "oc":
+            self.substrate = OpencodeSubstrate(launcher=launcher)
+        else:
+            self.substrate = CodexSubstrate(launcher=launcher)
+        self.timeout = int(timeout or _DEFAULT_TIMEOUT[substrate])
 
     def tasks(self, split: str = "all") -> list[str]:
         return select(discover("jb"), split, self.split_file, benchmark="jb")
@@ -837,6 +845,29 @@ class JobBenchAdapter:
         self._run_runner(CX_RUNNER, env, wall=t + 600, label=label)
         return [self._require_artifacts(task_id, label)]
 
+    def _launch_pi(self, req: RunRequest, install: Install) -> list[Path]:
+        """Pi's install is the staged agent dir, so nothing is rendered into the workspace.
+
+        shortcut: no filesystem sandbox for Pi, the prompt's "only access files within the
+        workspace" is the isolation -- wrap pi in one before untrusted tasks.
+        """
+        task_id, label, t = self._launch_common(req)
+        self.substrate.preflight()
+        env = self.substrate.env()
+        # As in _run_runner: the judge venv's python comes first, so the agent reads
+        # .xlsx/.docx inputs with the same libraries the OpenCode and Codex cells give it.
+        env["PATH"] = f"{config.JB_JUDGE_PYTHON.parent}:" + env.get("PATH", "")
+        jb_pi_runner.run_one(
+            task_id=task_id,
+            label=label,
+            tasks_base=self.store,
+            substrate=self.substrate,
+            agent_dir=install.staging_dir,
+            env=env,
+            timeout=t,
+        )
+        return [self._require_artifacts(task_id, label)]
+
     def _run_runner(self, runner: Path, env: dict, *, wall: int, label: str) -> None:
         """Run the packaged launcher; timeouts leave the rollout incomplete."""
         if not runner.is_file():
@@ -957,7 +988,9 @@ class JobBenchAdapter:
         return str(self._extract(d)["flat"]) if d.is_dir() else ""
 
     def base_harness(self) -> Path:
-        base = OC_BASE_HARNESS if self.substrate.name == "oc" else CX_BASE_HARNESS
+        base = {"oc": OC_BASE_HARNESS, "cx": CX_BASE_HARNESS, "pi": PI_BASE_HARNESS}[
+            self.substrate.name
+        ]
         if not HT.is_tree(self.substrate.surface(), base):
             raise FileNotFoundError(
                 f"JobBench base harness missing or not a {self.substrate.surface().name} "
@@ -967,8 +1000,10 @@ class JobBenchAdapter:
         return base
 
     def validate_tree(self, tree: dict) -> None:
-        """JobBench adds no environment invariant beyond the framework rules."""
-        return None
+        """JobBench adds no environment invariant beyond the framework rules, except Pi's
+        skill names: rejected here, as free retry feedback, before a rollout is paid for."""
+        if self.substrate.name == "pi":
+            check_skill_names(tree)
 
     def preflight(self) -> None:
         """Check everything money-adjacent before a rollout is paid for."""
@@ -1181,4 +1216,5 @@ __all__ = [
     "CX_RUNNER",
     "OC_BASE_HARNESS",
     "CX_BASE_HARNESS",
+    "PI_BASE_HARNESS",
 ]

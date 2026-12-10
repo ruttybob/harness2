@@ -1,7 +1,11 @@
 {
   "third_party/jb_runner/LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
-  "third_party/jb_runner/PROVENANCE.md": "7e16c8f5e43aa272baa5cf39bf245b42cf1f40f885457ac4123c91b7de0b06ef",
+  "third_party/jb_runner/PROVENANCE.md": "d6d0466e2c9c55cda3159ab0d8ae02987902e98b65d8a93726cde038a46af0dd",
   "third_party/jb_runner/codex_base_harness/AGENTS.md": "b5df5264478dfce7d6af52f8443a1797b17967d1bc4a8c4f8c5fe43933516a89",
+  "third_party/jb_runner/pi_base_harness/LongTermMEMORY.md": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "third_party/jb_runner/pi_base_harness/guardrails.md": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "third_party/jb_runner/pi_base_harness/systemprompt.md": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "third_party/jb_runner/pi_base_harness/tool_descriptions/tool_guidance.md": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "third_party/jb_runner/harness_baseline_oc/LongTermMEMORY.md": "c78b55245ef1433c017bc3f6f796094e16c640b98543836f6d930972243d28d2",
   "third_party/jb_runner/harness_baseline_oc/guardrails.md": "ebd0b0f287bcc9bea5efa063d632677b3c0fdf014c7b67bec088c11253605a53",
   "third_party/jb_runner/harness_baseline_oc/harness.yaml": "2b308c3b6bbbc4600b2fd5fa9396167310b076cb5a432c0fef34cf8f0883c3b9",

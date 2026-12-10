@@ -9,6 +9,7 @@ What is still vendored here:
 |---|---|
 | `run_benchmark_codex_cli_adapt.sh` | Upstream `eval/run_benchmark_codex_cli.sh`, kept close to the original |
 | `codex_base_harness/AGENTS.md` | Upstream Codex baseline harness |
+| `pi_base_harness/` | First-party, added in this fork for the `--substrate pi` cell ([design](../../../docs/PI_SUBSTRATE.md)). The four always-on files are empty on purpose: v0 is the bare stock Pi run, and Pi carries comments into the prompt verbatim |
 | `harness_baseline_oc/` | Upstream OpenCode baseline harness tree |
 
 The integration adds editable harness installation and configurable models,
