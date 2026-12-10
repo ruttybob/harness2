@@ -205,6 +205,7 @@ SCRUB_ENV = frozenset(
         "ANTHROPIC_BEDROCK_BASE_URL",
         "CLAUDE_CODE_USE_BEDROCK",
         "OPENAI_API_KEY",
+        "DEEPSEEK_API_KEY",
         "GEMINI_API_KEY",
         "GOOGLE_API_KEY",
         "GOOGLE_GENERATIVE_AI_API_KEY",

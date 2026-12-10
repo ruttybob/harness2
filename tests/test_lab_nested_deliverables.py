@@ -40,7 +40,7 @@ from harness2.core.judge import judge_one
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests/fixtures/harvey-labs"
-PATCH = ROOT / "third_party/patches/harvey-labs-judge-vertex-anthropic.diff"
+PATCH = ROOT / "third_party/patches/harvey-labs-judge.diff"
 
 
 def load_nodes(path, names, scope):

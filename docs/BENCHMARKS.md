@@ -70,7 +70,7 @@ weights; unscored tasks are reported separately. Results are under `runs/jb/`.
 ### Pi executor
 
 `--substrate pi` runs the executor on the Pi installed on this machine (`pi` on
-`PATH`) instead of OpenCode. JobBench only: `lab` and `wb` reject it.
+`PATH`) instead of OpenCode. JobBench and LAB have a Pi cell; `wb` rejects it.
 
 ```bash
 HARNESS2_SOLVER_MODEL=<provider/model> harness2 --bench jb --substrate pi --k 1 --mode parallel
@@ -87,6 +87,9 @@ harness2-report --bench jb --substrate pi --k 1 --mode parallel
   resolves the provider from its own credentials, copied into a staged agent directory
   for each rollout; the harness is installed there through `--agent-dir`
   ([PI_SUBSTRATE.md](PI_SUBSTRATE.md)), so nothing is rendered into the task workspace.
+- `HARNESS2_JUDGE_MODEL=deepseek-chat` grades through DeepSeek's chat-completions endpoint
+  with `DEEPSEEK_API_KEY` (and an optional `DEEPSEEK_BASE_URL`): the judge patch adds that
+  provider beside Vertex, for hosts where Vertex is not available.
 - The judge is configured as for the OpenCode cell: `HARNESS2_JUDGE_MODEL` with Vertex, or
   `HARNESS2_JUDGE_BASE_URL` and `HARNESS2_JUDGE_API_KEY` for a separate provider, whose
   model ID must be one that endpoint serves.

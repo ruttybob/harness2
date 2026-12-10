@@ -40,7 +40,7 @@ from harness2.core.judge import judge_one
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests/fixtures/harvey-labs"
-PATCH = ROOT / "third_party/patches/harvey-labs-judge-vertex-anthropic.diff"
+PATCH = ROOT / "third_party/patches/harvey-labs-judge.diff"
 
 
 def load_nodes(path, names, scope):
@@ -94,7 +94,7 @@ class LabJudgePatchTests(unittest.TestCase):
             "BENCH_ROOT": self.root,
             "RESULTS_DIR": self.root / "results",
         }
-        load_nodes(upstream / "evaluation/judge.py", {"Judge"}, self.scope)
+        load_nodes(upstream / "evaluation/judge.py", {"Judge", "_detect_provider"}, self.scope)
         load_nodes(
             upstream / "evaluation/scoring.py",
             {
@@ -162,6 +162,30 @@ class LabJudgePatchTests(unittest.TestCase):
         cached = judge_one(LabAdapter(), "contracts/task-1", "agg", 1, "agg1", "run-1", self.run)
         self.assertEqual(cached.all_pass, scores["all_pass"])
         return scores, cached, transport
+
+    def test_deepseek_is_its_own_provider(self):
+        detect = self.scope["_detect_provider"]
+        self.assertEqual(detect("deepseek-chat"), "deepseek")
+        self.assertEqual(detect("vertex/claude-sonnet-4-6"), "vertex-anthropic")
+
+    def test_deepseek_judge_uses_the_chat_completions_path(self):
+        judge = object.__new__(self.scope["Judge"])
+        judge.provider = "deepseek"
+        judge.model = "deepseek-chat"
+        transport = Mock(
+            return_value=SimpleNamespace(
+                choices=[
+                    SimpleNamespace(
+                        message=SimpleNamespace(content='{"verdict":"pass","reasoning":"ok"}')
+                    )
+                ]
+            )
+        )
+        judge.client = SimpleNamespace(
+            chat=SimpleNamespace(completions=SimpleNamespace(create=transport))
+        )
+        self.assertEqual(judge.evaluate("Judge: {x}", {"x": "y"})["verdict"], "pass")
+        self.assertEqual(transport.call_args.kwargs["model"], "deepseek-chat")
 
     def test_conflicting_fenced_verdicts_retry_before_writing_a_score(self):
         response = 'Format:\n```json\n{"verdict":"pass","reasoning":"example"}\n```\nAnswer:\n```json\n{"verdict":"fail","reasoning":"actual verdict"}\n```'

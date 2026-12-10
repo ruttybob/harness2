@@ -186,9 +186,20 @@ Two defects this run surfaced, both fixed: the runtime `read_doc.py` lives in th
 runner (`third_party/lab_runner/opencode/scripts`) plus the LAB skill scripts, not in
 `harness/scripts`; and an aborted model call used to be recorded as a clean run.
 
-**The judge call is still open.** Both viable judges are blocked on this machine:
-Vertex needs `aiplatform.googleapis.com` enabled in the GCP project (403 SERVICE_DISABLED,
-so `vertex/claude-*` and `vertex/gemini-*` fail), and the Anthropic-compatible z.ai endpoint
-answers with a `ThinkingBlock` first, which harvey-labs' judge reads as `content[0].text`
-(`AttributeError`); it also returned 429 code 1302 while probing.
+**Judged: 32 of 33 criteria, task FAIL, one miss.** The judge is DeepSeek: the
+harvey-labs patch now carries a `deepseek` provider beside Vertex and Anthropic -- DeepSeek
+speaks chat-completions, not the Responses API, so `_evaluate_deepseek` calls
+`chat.completions` with `response_format=json_object`, and the adapter keeps
+`DEEPSEEK_API_KEY` (plus an optional `DEEPSEEK_BASE_URL`) for it. `HARNESS2_JUDGE_MODEL=deepseek-chat`:
+
+```bash
+HARNESS2_SOLVER_MODEL=zai/glm-5.4 HARNESS2_JUDGE_MODEL=deepseek-chat harness2 --bench lab --substrate pi --k 1
+```
+
+The miss is content, not plumbing: C-022 wants the key-man Change of Control prong called
+atypical by market practice, and the report flags it as a deviation without that analysis.
+LAB is all-criteria-pass, so one miss is a failed task. Vertex would still be the better judge
+here: `aiplatform.googleapis.com` is disabled in this GCP project (403 SERVICE_DISABLED), and
+the Anthropic-compatible z.ai endpoint answers with a `ThinkingBlock` first, which harvey-labs
+reads as `content[0].text`.
 

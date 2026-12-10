@@ -44,6 +44,7 @@ class SubprocessEnvTests(unittest.TestCase):
             "HARNESS2_BRIDGE_KEY": "secret-bridge",
             "HARNESS2_CODEX_API_KEY": "secret-codex",
             "OPENAI_API_KEY": "sk-judge",
+            "DEEPSEEK_API_KEY": "dk-test",
             "ANTHROPIC_API_KEY": "sk-ant",
             "ANTHROPIC_AUTH_TOKEN": "tok-ant",
             "ANTHROPIC_BASE_URL": "https://proxy.example/v1",
@@ -75,6 +76,7 @@ class SubprocessEnvTests(unittest.TestCase):
                         "HARNESS2_BRIDGE_KEY",
                         "HARNESS2_CODEX_API_KEY",
                         "OPENAI_API_KEY",
+                        "DEEPSEEK_API_KEY",
                         "ANTHROPIC_API_KEY",
                         "ANTHROPIC_AUTH_TOKEN",
                         "ANTHROPIC_BASE_URL",
@@ -95,6 +97,7 @@ class SubprocessEnvTests(unittest.TestCase):
                 "claude-test": {"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"},
                 "gemini-test": {"GOOGLE_API_KEY"},
                 "gpt-test": {"OPENAI_API_KEY"},
+                "deepseek-chat": {"DEEPSEEK_API_KEY"},
                 "mistral-test": set(),
             }
             for model, kept in judge_cases.items():
